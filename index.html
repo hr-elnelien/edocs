@@ -70,6 +70,8 @@ installShim(API_URL);
       const res = await window.__callApi('completeLogin', [params.get('code'), params.get('state'), REDIRECT_URI]);
       if (res && res.authorized) {
         sessionStorage.setItem('portalAuthToken', res.token);
+        try { localStorage.setItem('portalAuthToken', res.token); } catch (e) {}
+        try { await window.__callApi('rememberSession', [res.token]); } catch (e) {}
       } else {
         loginError = (res && res.message) || 'تعذر تسجيل الدخول.';
       }
