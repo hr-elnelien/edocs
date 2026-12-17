@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El-Nelien E-Archive Gov. Payment | مدفوعات الجهات الحكومية والصناديق</title>
+<meta name="description" content="El-Nelien E-Archive Gov. Payment - مدفوعات الجهات الحكومية والصناديق">
+<meta property="og:title" content="El-Nelien E-Archive Gov. Payment">
+<meta property="og:description" content="مدفوعات الجهات الحكومية والصناديق">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hr-elnelien.github.io/edocs/">
+<style>
+  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
+         background: #f8fafc; color: #64748b; font-family: sans-serif; font-size: 0.95rem; text-align: center; padding: 20px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<div id="boot">⏳ جاري التحميل...</div>
+<script>
+// رابط الـ API بتاع Apps Script (نفس رابط الويب أب)
+const API_URL = 'https://script.google.com/macros/s/AKfycbxP40XXlqxepqah0y25Lmu_XGgdLJUH6mHWhRG28A-MA70rGkvDylgHIzMsZ-ZbZqXi/exec';
+const REDIRECT_URI = location.origin + location.pathname;
+
+// بديل لـ google.script.run بيكلم الـ API عن طريق fetch من غير كوكيز جوجل
+function installShim(apiUrl) {
+  function callApi(fn, args) {
+    return fetch(apiUrl, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: fn, args: args })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) throw new Error(d.error || 'Server error');
+        return d.result;
+      });
+  }
+  function makeRunner(onSuccess, onFailure) {
+    return new Proxy({}, {
+      get: function (_, name) {
+        if (name === 'withSuccessHandler') return function (h) { return makeRunner(h, onFailure); };
+        if (name === 'withFailureHandler') return function (h) { return makeRunner(onSuccess, h); };
+        return function () {
+          const args = Array.prototype.slice.call(arguments);
+          callApi(name, args)
+            .then(function (res) { if (onSuccess) onSuccess(res); })
+            .catch(function (err) { if (onFailure) onFailure(err); else console.error(err); });
+        };
+      }
+    });
+  }
+  window.google = window.google || {};
+  window.google.script = { run: makeRunner(null, null), history: { replace: function () {} } };
+  window.__callApi = callApi;
+}
+
+installShim(API_URL);
+
+(async function () {
+  const boot = document.getElementById('boot');
+  const params = new URLSearchParams(location.search);
+  let loginError = '';
+
+  if (params.get('error')) {
+    loginError = 'تم إلغاء تسجيل الدخول من Google أو رفضه.';
+  } else if (params.get('code')) {
+    boot.innerText = '⏳ جاري التحقق من حساب Google...';
+    try {
+      const res = await window.__callApi('completeLogin', [params.get('code'), params.get('state'), REDIRECT_URI]);
+      if (res && res.authorized) {
+        sessionStorage.setItem('portalAuthToken', res.token);
+      } else {
+        loginError = (res && res.message) || 'تعذر تسجيل الدخول.';
+      }
+    } catch (err) {
+      loginError = 'تعذر تسجيل الدخول: ' + err.message;
+    }
+  }
+  if (location.search) history.replaceState(null, '', REDIRECT_URI);
+
+  try {
+    const html = await window.__callApi('getAppHtml', [REDIRECT_URI, loginError]);
+    const shim = '<script>(' + installShim.toString() + ')(' + JSON.stringify(API_URL) + ');<\/script>';
+    document.open();
+    document.write(html.replace(/<head>/i, '<head>' + shim));
+    document.close();
+  } catch (err) {
+    boot.innerText = 'تعذر التحميل: ' + err.message;
+  }
+})();
+</script>
+</body>
+</html>
